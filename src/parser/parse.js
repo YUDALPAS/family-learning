@@ -24,6 +24,13 @@ const SECTIONS = [
   ['mistakes', /^(?:【자주 하는 실수】|⚠️?\s*자주 하는 실수)\s*:?\s*/],
   ['tip', /^(?:【중학교 연결·선배 팁】|🔗\s*중학교 연결\s*·?\s*꿀팁)\s*:?\s*/],
   ['link', /^【1차분 연계】\s*:?\s*/],
+  ['cTitle', /^【개념】\s*:?\s*/],
+  ['cMean', /^【개념 뜻】\s*:?\s*/],
+  ['cWhy', /^【개념 왜】\s*:?\s*/],
+  ['cLink', /^【개념 연결】\s*:?\s*/],
+  ['cPitfall', /^【개념 착각】\s*:?\s*/],
+  ['cNext', /^【개념 다음】\s*:?\s*/],
+  ['here', /^【이 문제에서는】\s*:?\s*/],
   ['goal', /^【목표】\s*:?\s*/],
   ['given', /^【재료】\s*:?\s*/],
   ['check', /^【검산】\s*:?\s*/],
@@ -66,6 +73,7 @@ export function parseSolutionBook(lines, meta) {
       core: t(cur.core), steps: cur.steps.map(s => s.trim()).filter(Boolean),
       mistakes: t(cur.mistakes), link: t(cur.link), tip: t(cur.tip), source: t(cur.source),
       goal: t(cur.goal), given: t(cur.given), check: t(cur.check), shortcut: t(cur.shortcut),
+      cTitle: t(cur.cTitle), cMean: t(cur.cMean), cWhy: t(cur.cWhy), cLink: t(cur.cLink), cPitfall: t(cur.cPitfall), cNext: t(cur.cNext), here: t(cur.here),
       difficulty: meta.set === '2차' ? 2 : 1,
     };
     if (it.options.length !== 4 || !it.answer) warnings.push(`문제 ${it.no}: 보기 ${it.options.length}개, 정답 ${it.answer ?? '없음'}`);
@@ -76,7 +84,7 @@ export function parseSolutionBook(lines, meta) {
   const start = (no, firstStem) => {
     finish();
     cur = { no, chapterNo, chapter, stem: firstStem ? [firstStem] : [], options: [], answer: null,
-      core: [], steps: [], mistakes: [], tip: [], link: [], source: [], goal: [], given: [], check: [], shortcut: [] };
+      core: [], steps: [], mistakes: [], tip: [], link: [], source: [], goal: [], given: [], check: [], shortcut: [], cTitle: [], cMean: [], cWhy: [], cLink: [], cPitfall: [], cNext: [], here: [] };
     state = 'stem';
   };
 

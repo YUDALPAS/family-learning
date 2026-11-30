@@ -17,8 +17,16 @@ export function stepHTML(text, rn) {
   if (main.length < 2 && !why.length && !from.length) return rn(text);
   const title = main[0].replace(/^Step\s*(\d+)\s*/, 'Step $1. ');
   return `<b class="step-title">${rn(title)}</b>${main.length > 1 ? `<div class="step-do">${rn(main.slice(1).join('\n'))}</div>` : ''}`
-    + why.map(w => `<p class="step-why"><b>왜?</b> ${rn(w)}</p>`).join('')
+    + why.map(w => `<p class="step-why"><b>왜?</b> ${rn(w).replace(/\s*\[개념\]/g, ' <button type="button" class="clink">📘 개념</button>')}</p>`).join('')
     + from.map(f => `<p class="step-from"><b>숫자 출처</b> ${rn(f)}</p>`).join('');
+}
+
+// 개념 이해: 유형마다 한 번 쓴 개념 노트 + 이 문제와의 연결 (틀렸을 때는 펼쳐 둔다)
+export function conceptHTML(item, rn, open) {
+  const row = (k, t) => item[k] ? `<dt>${t}</dt><dd>${rn(item[k])}</dd>` : '';
+  return `<details class="concept" id="concept" ${open ? 'open' : ''}><summary>📘 개념 이해: ${rn(item.cTitle)}</summary>
+    <dl class="frame">${row('cMean', '한 줄 뜻')}${row('cWhy', '왜 그럴까')}${row('cLink', '중학교 연결')}${row('cPitfall', '흔한 착각')}${row('cNext', '이어지는 개념')}</dl>
+    ${item.here ? `<p class="here"><b>이 문제에서는</b> ${rn(item.here)}</p>` : ''}</details>`;
 }
 
 // ---------- 빨간펜 해설 (공통) ----------
@@ -39,6 +47,7 @@ export function feedbackHTML(item, chosen, label, { similar = true, tc = null, m
       <div class="callout">${why ? rn(why) : `<span class="small muted">자주 하는 실수</span>\n${rn(item.mistakes || '이 보기에 대한 해설은 아직 준비 중이에요.')}`}</div>` : ''}
     <h3>정답 ${label(item.answer)}</h3>
     <p>${rn(ans?.text)}</p>
+    ${item.cTitle ? conceptHTML(item, rn, !correct) : ''}
     ${item.goal || item.given ? `<h3>무엇을 구할까</h3>
       <dl class="frame">${item.goal ? `<dt>🎯 목표</dt><dd>${rn(item.goal)}</dd>` : ''}${item.given ? `<dt>🧺 재료</dt><dd>${rn(item.given)}</dd>` : ''}</dl>` : ''}
     <h3>단계별 풀이</h3>
@@ -49,7 +58,7 @@ export function feedbackHTML(item, chosen, label, { similar = true, tc = null, m
     ${others.length ? `<h3>다른 보기는 왜 틀렸을까</h3>${others.map(o => `<p><b>${label(o.n)}</b> ${rn(o.why)}</p>`).join('')}` : ''}
     ${correct && item.mistakes ? `<h3>자주 하는 실수</h3><p>${rn(item.mistakes)}</p>` : ''}
     ${item.tip || item.link ? `<h3>빨간펜 첨삭·팁</h3>${item.tip ? `<p>${rn(item.tip)}</p>` : ''}${item.link ? `<p class="small muted">${rn(item.link)}</p>` : ''}` : ''}
-    <details class="card"><summary>개념 카드: ${esc(item.chapter)}</summary><p>${rn(item.core)}</p>${item.source ? `<p class="small muted">출처: ${esc(item.source)}</p>` : ''}</details>
+    ${item.cTitle ? (item.source ? `<p class="small muted">출처: ${esc(item.source)}</p>` : '') : `<details class="card"><summary>개념 카드: ${esc(item.chapter)}</summary><p>${rn(item.core)}</p>${item.source ? `<p class="small muted">출처: ${esc(item.source)}</p>` : ''}</details>`}
     <div class="row" style="margin-top:12px">
       ${similar ? `<button class="btn ghost" type="button" id="similar">비슷한 문제 하나 더</button>` : ''}
       <button class="link" type="button" id="report">문제가 이상해요</button>
@@ -59,6 +68,10 @@ export function feedbackHTML(item, chosen, label, { similar = true, tc = null, m
 
 export function wireFeedback(root, item) {
   const steps = [...root.querySelectorAll('#steps li')];
+  root.querySelectorAll('.clink').forEach(b => b.addEventListener('click', () => {
+    const c = root.querySelector('#concept'); if (!c) return;
+    c.open = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
   root.querySelector('#nextStep')?.addEventListener('click', (e) => {
     const nxt = steps.find(li => li.hidden); if (nxt) nxt.hidden = false;
     if (!steps.some(li => li.hidden)) e.target.disabled = true;
