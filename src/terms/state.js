@@ -23,7 +23,7 @@ export function termState(events, { reached = false } = {}, nowISO, rules = TERM
 
 export function termsInItem(matcher, item, ctx) {
   const seen = new Set();
-  const texts = [item.stem, ...(item.options || []).map(o => o.text), item.core, ...(item.steps || []), item.mistakes, item.tip];
+  const texts = [item.stem, ...(item.options || []).map(o => o.text), item.core, ...(item.steps || []), item.mistakes, item.tip, item.goal, item.given, item.check, item.shortcut];
   for (const t of texts) findTerms(matcher, t || '', { ...ctx, seen });
   return [...seen];
 }

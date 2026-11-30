@@ -8,6 +8,19 @@ import { solveKey } from '../src/keys.js';
 const CIRCLE = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M33 6c15 0 26 11 25 26-1 14-13 25-27 25C16 57 6 46 7 31 8 17 20 7 36 9"/></svg>';
 const SLASH = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 54L52 8"/></svg>';
 
+// 단계 하나: 'Step n  제목\n할 일' + '왜? …' + '숫자 출처: …' (예전 한 줄짜리 단계도 그대로 보여 준다)
+export function stepHTML(text, rn) {
+  const lines = String(text).split('\n');
+  const why = lines.filter(l => /^왜\?/.test(l)).map(l => l.replace(/^왜\?\s*:?\s*/, ''));
+  const from = lines.filter(l => /^숫자 출처/.test(l)).map(l => l.replace(/^숫자 출처\s*:?\s*/, ''));
+  const main = lines.filter(l => !/^(왜\?|숫자 출처)/.test(l));
+  if (main.length < 2 && !why.length && !from.length) return rn(text);
+  const title = main[0].replace(/^Step\s*(\d+)\s*/, 'Step $1. ');
+  return `<b class="step-title">${rn(title)}</b>${main.length > 1 ? `<div class="step-do">${rn(main.slice(1).join('\n'))}</div>` : ''}`
+    + why.map(w => `<p class="step-why"><b>왜?</b> ${rn(w)}</p>`).join('')
+    + from.map(f => `<p class="step-from"><b>숫자 출처</b> ${rn(f)}</p>`).join('');
+}
+
 // ---------- 빨간펜 해설 (공통) ----------
 // item: 문항, chosen: 고른 보기(원래 번호) 또는 null, label: 원래 번호 → 표시 기호
 export function feedbackHTML(item, chosen, label, { similar = true, tc = null, marks = null } = {}) {
@@ -26,9 +39,12 @@ export function feedbackHTML(item, chosen, label, { similar = true, tc = null, m
       <div class="callout">${why ? rn(why) : `<span class="small muted">자주 하는 실수</span>\n${rn(item.mistakes || '이 보기에 대한 해설은 아직 준비 중이에요.')}`}</div>` : ''}
     <h3>정답 ${label(item.answer)}</h3>
     <p>${rn(ans?.text)}</p>
+    ${item.goal || item.given ? `<h3>무엇을 구할까</h3>
+      <dl class="frame">${item.goal ? `<dt>🎯 목표</dt><dd>${rn(item.goal)}</dd>` : ''}${item.given ? `<dt>🧺 재료</dt><dd>${rn(item.given)}</dd>` : ''}</dl>` : ''}
     <h3>단계별 풀이</h3>
-    <ol class="steps" id="steps">${item.steps.map((s, k) => `<li ${k ? 'hidden' : ''}>${rn(s)}</li>`).join('')}</ol>
-    ${item.steps.length > 1 ? `<div class="row"><button class="btn ghost" type="button" id="nextStep">다음 단계 보기</button><button class="link" type="button" id="allSteps">모두 펼치기</button></div>` : ''}
+    <ol class="steps" id="steps">${item.steps.map((s, k) => `<li ${k ? 'hidden' : ''}>${stepHTML(s, rn)}</li>`).join('')}${item.check ? `<li class="check" hidden><b class="step-title">✅ 검산</b><div class="step-do">${rn(item.check)}</div></li>` : ''}</ol>
+    ${item.steps.length + (item.check ? 1 : 0) > 1 ? `<div class="row"><button class="btn ghost" type="button" id="nextStep">다음 단계 보기</button><button class="link" type="button" id="allSteps">모두 펼치기</button></div>` : ''}
+    ${item.shortcut ? `<h3>💡 지름길</h3><div class="shortcut">${rn(item.shortcut)}</div>` : ''}
     ${item.figure ? (() => { const svg = sanitizeSvg(item.figure, DOMParser, XMLSerializer); return svg ? `<figure class="why-fig" aria-label="풀이 그림">${svg}</figure>` : ''; })() : ''}
     ${others.length ? `<h3>다른 보기는 왜 틀렸을까</h3>${others.map(o => `<p><b>${label(o.n)}</b> ${rn(o.why)}</p>`).join('')}` : ''}
     ${correct && item.mistakes ? `<h3>자주 하는 실수</h3><p>${rn(item.mistakes)}</p>` : ''}

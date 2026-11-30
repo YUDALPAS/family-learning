@@ -1,10 +1,12 @@
 import { SET_SIZES, DEFAULT_SIZE } from '../src/sizes.js';
+import { LEVELS, TERMS, formatGradeTerm, parseGradeTerm } from '../src/gradeterm.js';
 import { app, render, go, esc, pct, nowISO, toast, items, conceptName, GROUP_NAME, REVEAL_NAME, ask } from '../app.js';
 import { weeklyReport } from '../src/analysis/report.js';
 import { conceptMastery } from '../src/analysis/mastery.js';
 import { behaviorSignals, buildSet } from '../src/analysis/recommend.js';
 import { docxXmlToLines } from '../src/parser/lines.js';
 import { parseSolutionBook, metaFromFilename, SUBJECT_CODES } from '../src/parser/parse.js';
+import { refreshExplanations } from '../src/parser/refresh.js';
 import { parseTermBook, isTermBook } from '../src/terms/parse.js';
 import { termState, TERM_RULES } from '../src/terms/state.js';
 import { loadTerms } from './terms.js';
@@ -137,7 +139,7 @@ export async function upload() {
   const root = render(`
     <p class="small muted"><a href="#/parent">보호자</a></p>
     <h1>문제 올리기</h1>
-    <p class="muted">풀이서, 개념 사전, 보기해설(docx)을 고르면 내용을 읽어 미리 보여줘요. 같은 풀이서를 다시 올려도 중복되지 않고, 사전과 보기해설은 고친 내용으로 바뀌어요.</p>
+    <p class="muted">풀이서, 개념 사전, 보기해설(docx)을 고르면 내용을 읽어 미리 보여줘요. 같은 풀이서를 다시 올려도 중복되지 않고, 풀이·사전·보기해설은 고친 내용으로 바뀌어요.</p>
     <label class="field">학습자군<select id="grp">${groups.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
     <label class="field">풀이서·사전·보기해설 파일<input id="file" type="file" accept=".docx" multiple></label>
     <div id="preview"></div>`);
@@ -187,9 +189,14 @@ export async function upload() {
       try {
         const msgs = [];
         if (parsed.length) {
+          const before = await items(true);
           const r = await app.store.upsertItems(parsed);
+          msgs.push(`새 문항 ${r.inserted}개`);
+          // 이미 있던 문항은 풀이(해설)만 새것으로 바꾼다 — 보기해설·그림·기록은 그대로
+          const fresh = refreshExplanations(before, parsed);
+          if (fresh.length) { const u = await app.store.updateItems(fresh); msgs.push(`해설 고침 ${u.updated}문항`); }
+          if (r.skipped - fresh.length > 0) msgs.push(`바뀐 것 없는 ${r.skipped - fresh.length}문항`);
           await items(true);
-          msgs.push(`새 문항 ${r.inserted}개${r.skipped ? `(이미 있던 ${r.skipped}개 건너뜀)` : ''}`);
         }
         if (whys.length) {
           const r = await app.store.updateItems(whys);
@@ -201,7 +208,7 @@ export async function upload() {
           await loadTerms(true);
           msgs.push(`용어 새로 ${r.inserted}개·고침 ${r.updated}개`);
         }
-        toast(msgs.join(', ') + '를 올렸어요.');
+        toast(msgs.join(', ') + ' — 반영했어요.');
         go('#/parent');
       } catch (err) { ev.target.disabled = false; toast('올리지 못했어요: ' + err.message); }
     });
@@ -229,8 +236,10 @@ export async function settings(params = {}) {
     <h2 id="progress">진도 (현재 단원)</h2>
     <p class="small muted">정한 단원까지의 용어에만 ⚠가 붙어요. '정하지 않음'이면 그 과목의 모든 용어에 붙어요.</p>
     ${progressRows.length ? `<table class="simple"><tr><th>학습자</th><th>과목</th><th>현재 단원</th></tr>${progressRows.map(r => `<tr><td>${esc(r.l.nickname)}</td><td>${esc(r.sub)}</td><td><select data-progress="${esc(r.l.id)}|${esc(r.sub)}" style="min-height:40px;border:1.5px solid var(--line);border-radius:6px"><option value="">정하지 않음</option>${Array.from({ length: r.maxUnit }, (_, k) => k + 1).map(u => `<option value="${u}" ${r.cur === u ? 'selected' : ''}>${u}장(강)</option>`).join('')}</select></td></tr>`).join('')}</table>` : '<p class="empty">과목이 없어요.</p>'}
-    <h2>과목별 학년·학기</h2>
-    <table class="simple"><tr><th>과목</th><th>학년·학기</th></tr>${subjects.map((s, k) => `<tr><td>${esc(s.subject)} <span class="small muted">${GROUP_NAME[s.group]}</span></td><td><input data-k="${k}" value="${esc(s.gradeTerm || '')}" style="width:100%;min-height:40px;border:1.5px solid var(--line);border-radius:6px;padding:4px 8px"></td></tr>`).join('')}</table>
+    <h2 id="gradeterm">과목별 학년·학기</h2>
+    <p class="small muted">학교급, 학년, 학기를 고르면 바로 저장돼요. 학습자 홈의 과목 이름 옆에 보여요.</p>
+    ${subjects.length ? `<table class="simple"><tr><th>과목</th><th>학년·학기</th></tr>${subjects.map((s, k) => { const v = parseGradeTerm(s.gradeTerm) || {}; const lv = LEVELS.find(l => l.key === v.level); const sel = 'min-height:40px;border:1.5px solid var(--line);border-radius:6px;margin:2px 4px 2px 0'; return `<tr><td>${esc(s.subject)} <span class="small muted">${GROUP_NAME[s.group]}</span>${!v.level && s.gradeTerm ? `<br><span class="small muted">지금: ${esc(s.gradeTerm)}</span>` : ''}</td><td data-gt="${k}">
+      <select data-f="level" aria-label="${esc(s.subject)} 학교급" style="${sel}"><option value="">학교급</option>${LEVELS.map(l => `<option value="${l.key}" ${v.level === l.key ? 'selected' : ''}>${l.label}</option>`).join('')}</select><select data-f="grade" aria-label="${esc(s.subject)} 학년" style="${sel}"><option value="">학년</option>${Array.from({ length: lv ? lv.grades : 0 }, (_, g) => g + 1).map(g => `<option value="${g}" ${v.grade === g ? 'selected' : ''}>${g}학년</option>`).join('')}</select><select data-f="term" aria-label="${esc(s.subject)} 학기" style="${sel}"><option value="">학기</option>${TERMS.map(t => `<option value="${t}" ${v.term === t ? 'selected' : ''}>${t}학기</option>`).join('')}</select></td></tr>`; }).join('')}</table>` : '<p class="empty">과목이 없어요.</p>'}
     <h2 id="reports">신고된 문제</h2>
     ${stillReported.length ? `<ul class="list">${stillReported.map(r => { const it = all.find(i => i.id === r.itemId); return `<li><div class="item"><span style="flex:1">${esc(it ? `${it.subject} ${it.set} ${it.no}번` : r.itemId)}<br><span class="small muted">${esc(r.note || '')}</span></span><button class="btn ghost" data-ok="${esc(r.itemId)}" type="button">다시 출제</button></div></li>`; }).join('')}</ul>` : '<p class="empty">신고된 문제가 없어요.</p>'}
     <h2 id="requests">문제 요청 목록</h2>
@@ -242,7 +251,22 @@ export async function settings(params = {}) {
     app.termStates = null;
     toast('진도를 저장했어요.');
   });
-  root.querySelectorAll('[data-k]').forEach(inp => inp.onchange = async () => { const s = subjects[+inp.dataset.k]; await app.store.setGradeTerm(s.group, s.subject, inp.value); toast('저장했어요.'); });
+  root.querySelectorAll('[data-gt]').forEach(cell => {
+    const s = subjects[+cell.dataset.gt];
+    const f = n => cell.querySelector(`[data-f=${n}]`);
+    f('level').onchange = () => {
+      const lv = LEVELS.find(l => l.key === f('level').value);
+      f('grade').innerHTML = '<option value="">학년</option>' + Array.from({ length: lv ? lv.grades : 0 }, (_, g) => g + 1).map(g => `<option value="${g}">${g}학년</option>`).join('');
+      f('grade').focus();
+    };
+    f('grade').onchange = f('term').onchange = () => save();
+    async function save() {
+      const text = formatGradeTerm({ level: f('level').value, grade: +f('grade').value, term: +f('term').value });
+      if (!text || text === s.gradeTerm) return;
+      await app.store.setGradeTerm(s.group, s.subject, text); s.gradeTerm = text;
+      toast(`${s.subject}: ${text}로 저장했어요.`);
+    }
+  });
   root.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await app.store.setItemStatus(b.dataset.ok, 'public'); await items(true); toast('다시 출제해요.'); settings(); });
   root.querySelector('#copy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(reqText); toast('복사했어요.'); } catch { toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요.'); } });
   root.querySelector('#reset')?.addEventListener('click', async () => { if (!(await ask('이 기기의 체험 기록을 모두 지울까요?', { ok: '지우기' }))) return; try { localStorage.removeItem('family-learning.v1'); } catch { /* */ } app.items = null; toast('지웠어요.'); go('#/home'); });

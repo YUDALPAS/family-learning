@@ -24,8 +24,13 @@ const SECTIONS = [
   ['mistakes', /^(?:【자주 하는 실수】|⚠️?\s*자주 하는 실수)\s*:?\s*/],
   ['tip', /^(?:【중학교 연결·선배 팁】|🔗\s*중학교 연결\s*·?\s*꿀팁)\s*:?\s*/],
   ['link', /^【1차분 연계】\s*:?\s*/],
+  ['goal', /^【목표】\s*:?\s*/],
+  ['given', /^【재료】\s*:?\s*/],
+  ['check', /^【검산】\s*:?\s*/],
+  ['shortcut', /^【지름길】\s*:?\s*/],
   ['source', /^(?:【출처】|📖\s*출처)\s*:?\s*/],
 ];
+const STEP_PART = /^(?:왜\?|숫자 출처)\s*:?/;
 const CHAPTER = /^제(\d+)장\s+(.+?)(?:\s+—\s*풀이)?\s*$/;
 const TAG_START = /^문제\s*(\d+)(?:\s+제(\d+)장\s*(.*))?\s*$/;
 const NUM_START = /^(\d+)\.\s+(.+)$/s;
@@ -60,6 +65,7 @@ export function parseSolutionBook(lines, meta) {
       hint: null,
       core: t(cur.core), steps: cur.steps.map(s => s.trim()).filter(Boolean),
       mistakes: t(cur.mistakes), link: t(cur.link), tip: t(cur.tip), source: t(cur.source),
+      goal: t(cur.goal), given: t(cur.given), check: t(cur.check), shortcut: t(cur.shortcut),
       difficulty: meta.set === '2차' ? 2 : 1,
     };
     if (it.options.length !== 4 || !it.answer) warnings.push(`문제 ${it.no}: 보기 ${it.options.length}개, 정답 ${it.answer ?? '없음'}`);
@@ -70,7 +76,7 @@ export function parseSolutionBook(lines, meta) {
   const start = (no, firstStem) => {
     finish();
     cur = { no, chapterNo, chapter, stem: firstStem ? [firstStem] : [], options: [], answer: null,
-      core: [], steps: [], mistakes: [], tip: [], link: [], source: [] };
+      core: [], steps: [], mistakes: [], tip: [], link: [], source: [], goal: [], given: [], check: [], shortcut: [] };
     state = 'stem';
   };
 
@@ -92,7 +98,7 @@ export function parseSolutionBook(lines, meta) {
     if (chapterNo > 0) {
       const num = trimmed.match(NUM_START);
       const expected = items.length + (cur ? 1 : 0) + 1;
-      if (num && +num[1] === expected && (!cur || state === 'source' || state === 'tip' || state === 'link' || state === 'mistakes')) {
+      if (num && +num[1] === expected && (!cur || ['source', 'tip', 'link', 'mistakes', 'check', 'shortcut'].includes(state))) {
         start(+num[1], num[2]);
         continue;
       }
@@ -123,6 +129,8 @@ export function parseSolutionBook(lines, meta) {
     }
     if (state === 'steps') {
       if (/^→\s*따라서 정답은/.test(trimmed)) continue;
+      // 새 틀: '왜?'와 '숫자 출처' 줄은 바로 위 단계에 붙는다
+      if (STEP_PART.test(trimmed) && cur.steps.length) { cur.steps[cur.steps.length - 1] += '\n' + trimmed; continue; }
       cur.steps.push(trimmed);
       continue;
     }
