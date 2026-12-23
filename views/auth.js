@@ -15,8 +15,8 @@ export async function login() {
     ${demo ? `<h2>체험용 계정</h2>
     <ul class="list">
       <li><button class="item link" data-id="samson" style="text-decoration:none;width:100%">샘슨 (보호자, 방송대)<span class="meta">samson / 1234</span></button></li>
-      <li><button class="item link" data-id="kid1" style="text-decoration:none;width:100%">첫째 (고1)<span class="meta">kid1 / 1234</span></button></li>
-      <li><button class="item link" data-id="kid2" style="text-decoration:none;width:100%">둘째 (초6)<span class="meta">kid2 / 1234</span></button></li>
+      <li><button class="item link" data-id="kid1" style="text-decoration:none;width:100%">썬주 (고2)<span class="meta">kid1 / 1234</span></button></li>
+      <li><button class="item link" data-id="kid2" style="text-decoration:none;width:100%">유썬 (중1)<span class="meta">kid2 / 1234</span></button></li>
     </ul>` : ''}`);
   const f = root.querySelector('#f');
   const submit = async (id, pw) => {

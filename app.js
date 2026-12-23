@@ -87,7 +87,7 @@ const routes = {
   learner: parent.learner,
   assign: parent.assign,
   upload: parent.upload,
-  settings: parent.settings,
+  settings: parent.settings, browse: parent.browse,
   dict: terms.dictView,
 };
 
@@ -112,7 +112,7 @@ export async function route() {
   if (!app.me && name !== 'login') { try { app.me = await app.store.me(); } catch { app.me = null; } }
   if (!app.me && name !== 'login') return go('#/login');
   const view = routes[name] || routes.home;
-  if (['parent', 'learner', 'assign', 'upload', 'settings'].includes(name) && app.me?.role !== 'parent') return go('#/home');
+  if (['parent', 'learner', 'assign', 'upload', 'settings', 'browse'].includes(name) && app.me?.role !== 'parent') return go('#/home');
   chrome();
   terms.closeSheet();
   try { await view(params); }

@@ -3,6 +3,8 @@ import { LEVELS, TERMS, formatGradeTerm, parseGradeTerm, formatGrade, parseGrade
 import { app, render, go, esc, pct, nowISO, toast, items, conceptName, GROUP_NAME, groupLabel, REVEAL_NAME, ask } from '../app.js';
 import { weeklyReport } from '../src/analysis/report.js';
 import { conceptMastery } from '../src/analysis/mastery.js';
+import { feedbackHTML, wireFeedback } from './solve.js';
+import { LABELS } from '../src/session.js';
 import { behaviorSignals, buildSet } from '../src/analysis/recommend.js';
 import { docxXmlToLines } from '../src/parser/lines.js';
 import { parseSolutionBook, metaFromFilename, SUBJECT_CODES } from '../src/parser/parse.js';
@@ -26,6 +28,7 @@ export async function dashboard() {
   const root = render(`
     <h1>보호자</h1>
     <div class="row"><a class="btn" href="#/assign">과제 내기</a><a class="btn ghost" href="#/upload">문제 올리기</a></div>
+    <p style="margin-top:8px"><a class="btn ghost wide" href="#/browse">문제 둘러보기 (기록 없이 문제·풀이 보기)</a></p>
     <h2>이번 주</h2>
     <ul class="list">${cards.map(({ l, r }) => `<li><a href="#/learner?id=${encodeURIComponent(l.id)}"><span style="flex:1"><b>${esc(l.nickname)}</b> <span class="small muted">${esc(l.grade || GROUP_NAME[l.group])}</span><br>
       <span class="small">${r.days}일 공부 · ${r.count}문항 · 과제 ${r.assignmentRate == null ? '없음' : pct(r.assignmentRate)}</span>
@@ -36,7 +39,7 @@ export async function dashboard() {
     <ul class="list">
       <li><a href="#/settings?go=reports">신고된 문제<span class="meta">${new Set(reports.filter(r => all.find(i => i.id === r.itemId)?.status === 'reported').map(r => r.itemId)).size}개</span></a></li>
       <li><a href="#/settings?go=requests">문제 요청 목록<span class="meta">${requests.filter(r => !r.done).length}개</span></a></li>
-      <li><a href="#/settings">과목·학기 설정</a></li>
+      <li><a href="#/settings">설정 (학습자 이름·학년, 과목·학기)</a></li>
     </ul>`);
   root.querySelectorAll('[data-release]').forEach(b => b.onclick = async () => { await app.store.releaseSolutions(b.dataset.release); toast('풀이를 열었어요.'); dashboard(); });
 }
@@ -297,4 +300,50 @@ export async function settings(params = {}) {
   root.querySelector('#copy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(reqText); toast('복사했어요.'); } catch { toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요.'); } });
   root.querySelector('#reset')?.addEventListener('click', async () => { if (!(await ask('이 기기의 체험 기록을 모두 지울까요?', { ok: '지우기' }))) return; try { localStorage.removeItem('family-learning.v1'); } catch { /* */ } app.items = null; toast('지웠어요.'); go('#/home'); });
   if (params.go) root.querySelector('#' + params.go)?.scrollIntoView();
+}
+
+// 문제 둘러보기: 보호자가 학습자군·과목·단원별로 문제와 풀이를 넘겨 본다. 풀이 기록·복습·약점에는 남지 않는다.
+export async function browse(params = {}) {
+  const [all, learners] = await Promise.all([items(), app.store.learners().catch(() => [])]);
+  const groups = Object.keys(GROUP_NAME).filter(g => all.some(i => i.group === g));
+  const g = groups.includes(params.g) ? params.g : groups.find(x => x !== 'knou') || groups[0];
+  const inG = all.filter(i => i.group === g);
+  const subjects = [...new Set(inG.map(i => i.subject))];
+  const s = subjects.includes(params.s) ? params.s : subjects[0];
+  const inS = inG.filter(i => i.subject === s);
+  const sets = [...new Set(inS.map(i => i.set))];
+  const set = sets.includes(params.set) ? params.set : sets[0];
+  const inSet = inS.filter(i => i.set === set);
+  const chapters = [...new Map(inSet.map(i => [i.chapterNo, i.chapter])).entries()].sort((a, b) => a[0] - b[0]);
+  const c = chapters.some(([n]) => n === +params.c) ? +params.c : chapters[0]?.[0];
+  const list = inSet.filter(i => i.chapterNo === c).sort((a, b) => a.no - b.no);
+  const k = Math.max(0, Math.min(list.length - 1, list.findIndex(i => String(i.no) === String(params.n))));
+  const it = list[k];
+  const href = (o) => '#/browse?' + new URLSearchParams({ g, s, set, c: String(c ?? ''), ...o }).toString();
+  const sel = 'min-height:40px;border:1.5px solid var(--line);border-radius:6px;margin:2px 4px 2px 0';
+  const label = (n) => LABELS[n - 1];
+  const STATUS = { review: '검토 중', reported: '신고됨' };
+  const root = render(`
+    <p class="small muted"><a href="#/parent">보호자</a></p>
+    <h1>문제 둘러보기</h1>
+    <p class="small muted">학습자 화면과 같은 풀이를 보여 줘요. 여기서 본 것은 풀이 기록·복습·약점에 남지 않아요.</p>
+    ${groups.length ? `<div>
+      <select id="bg" aria-label="학습자군" style="${sel}">${groups.map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${esc(groupLabel(x, learners))}</option>`).join('')}</select>
+      <select id="bs" aria-label="과목" style="${sel}">${subjects.map(x => `<option ${x === s ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      ${sets.length > 1 ? `<select id="bset" aria-label="문제집" style="${sel}">${sets.map(x => `<option ${x === set ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
+      <select id="bc" aria-label="단원" style="${sel}">${chapters.map(([n, t]) => `<option value="${n}" ${n === c ? 'selected' : ''}>${n}장 ${esc(t)}</option>`).join('')}</select>
+    </div>
+    <div class="chips" style="margin:8px 0">${list.map((i, j) => `<a class="tag" href="${href({ n: String(i.no) })}" ${j === k ? 'aria-current="true" style="font-weight:700;text-decoration:underline"' : ''}>${i.no}</a>`).join(' ')}</div>
+    ${it ? `<p class="small muted">${esc(it.subject)} ${esc(it.set)} ${it.no}번 · ${it.chapterNo}장 ${esc(it.chapter)}${STATUS[it.status] ? ` · <span class="tag weak">${STATUS[it.status]}</span>` : ''}</p>
+      <p style="white-space:pre-wrap">${esc(it.stem)}</p>
+      <ol style="list-style:none;padding:0">${it.options.map(o => `<li ${o.n === it.answer ? 'style="color:var(--pen);font-weight:700"' : ''}>${label(o.n)} ${esc(o.text)}${o.n === it.answer ? ' (정답)' : ''}</li>`).join('')}</ol>
+      ${feedbackHTML(it, null, label, { similar: false }).replace(/<p class="pen">[^<]*<\/p>/, '')}
+      <div class="row" style="margin-top:12px">${k > 0 ? `<a class="btn ghost" href="${href({ n: String(list[k - 1].no) })}">← ${list[k - 1].no}번</a>` : ''}${k < list.length - 1 ? `<a class="btn" href="${href({ n: String(list[k + 1].no) })}">${list[k + 1].no}번 →</a>` : ''}</div>`
+    : '<p class="empty">이 단원에는 문제가 없어요.</p>'}` : '<p class="empty">아직 올린 문제가 없어요.</p>'}`);
+  if (it) { wireFeedback(root, it); root.querySelector('#allSteps')?.click(); root.querySelector('#report')?.remove(); }
+  const pick = (o) => go('#/browse?' + new URLSearchParams(o).toString());
+  root.querySelector('#bg')?.addEventListener('change', e => pick({ g: e.target.value }));
+  root.querySelector('#bs')?.addEventListener('change', e => pick({ g, s: e.target.value }));
+  root.querySelector('#bset')?.addEventListener('change', e => pick({ g, s, set: e.target.value }));
+  root.querySelector('#bc')?.addEventListener('change', e => pick({ g, s, set, c: e.target.value }));
 }
