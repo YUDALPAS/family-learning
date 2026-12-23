@@ -15,6 +15,31 @@ export function formatGradeTerm({ level, grade, term } = {}) {
   return l.key === '방송대' ? `방송대 ${grade}학년 ${term}학기` : `${l.key}${grade} ${term}학기`;
 }
 
+// 학습자 학년: "고2", "중1", "방송대 2학년" (학기 없이). 새 학년이 되면 보호자 설정에서 바꾸거나 한 학년 올린다.
+export function formatGrade({ level, grade } = {}) {
+  const l = levelOf(level);
+  if (!l || !(grade >= 1 && grade <= l.grades)) return '';
+  return l.key === '방송대' ? `방송대 ${grade}학년` : `${l.key}${grade}`;
+}
+
+export function parseGrade(s) {
+  const m = String(s ?? '').trim().match(/^(?:(초|중|고)(\d)|(방송대) (\d)학년)$/);
+  if (!m) return null;
+  const v = { level: m[1] || m[3], grade: +(m[2] || m[4]) };
+  return formatGrade(v) ? v : null;
+}
+
+// 한 학년 위: 초6 → 중1, 중3 → 고1. 고3과 방송대 4학년은 그대로 둔다(다음 학교급은 보호자가 고른다).
+export function nextGrade(s) {
+  const v = parseGrade(s);
+  if (!v) return '';
+  const l = levelOf(v.level);
+  if (v.grade < l.grades) return formatGrade({ level: v.level, grade: v.grade + 1 });
+  if (v.level === '초') return '중1';
+  if (v.level === '중') return '고1';
+  return formatGrade(v);
+}
+
 export function parseGradeTerm(s) {
   const m = String(s ?? '').trim().match(/^(?:(초|중|고)(\d)|(방송대) (\d)학년) ([12])학기$/);
   if (!m) return null;

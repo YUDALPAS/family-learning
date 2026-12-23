@@ -1,8 +1,8 @@
 // 데모용 저장소: 브라우저 localStorage(또는 주입된 storage)에 저장. 실서비스는 SupabaseStore.
 export const DEMO_USERS = {
   samson: { pw: '1234', id: 'u-samson', nickname: '샘슨', group: 'knou', role: 'parent' },
-  kid1: { pw: '1234', id: 'u-kid1', nickname: '첫째(고1)', group: 'h1', role: 'student' },
-  kid2: { pw: '1234', id: 'u-kid2', nickname: '둘째(초6)', group: 'e6', role: 'student' },
+  kid1: { pw: '1234', id: 'u-kid1', nickname: '썬주', group: 'h1', role: 'student', grade: '고2' },
+  kid2: { pw: '1234', id: 'u-kid2', nickname: '유썬', group: 'e6', role: 'student', grade: '중1' },
 };
 export const DEFAULT_GRADE_TERM = { knou: '방송대 2학년 2학기', h1: '고1 1학기', e6: '초6 1학기' };
 const KEY = 'family-learning.v1';
@@ -23,7 +23,7 @@ export class LocalStore {
     let raw = null;
     try { raw = this.storage.getItem(KEY); } catch { /* storage unavailable */ }
     const db = raw ? JSON.parse(raw) : {};
-    return { items: [], gradeTerms: {}, statuses: {}, attempts: [], queue: [], assignments: [], reports: [], requests: [], terms: [], termLinks: [], termEvents: [], progress: {}, ...db };
+    return { items: [], gradeTerms: {}, learnerEdits: {}, statuses: {}, attempts: [], queue: [], assignments: [], reports: [], requests: [], terms: [], termLinks: [], termEvents: [], progress: {}, ...db };
   }
   _save(db) { try { this.storage.setItem(KEY, JSON.stringify(db)); } catch (e) { throw new Error('기기 저장 공간이 부족해요: ' + e.message); } }
   _user() {
@@ -49,8 +49,17 @@ export class LocalStore {
     return this.me();
   }
   async signOut() { try { this.storage.removeItem(SESSION); } catch { /* */ } }
-  async me() { const { id, nickname, group, role } = this._user(); return { id, nickname, group, role }; }
-  async learners() { this._parent(); return Object.values(DEMO_USERS).map(({ id, nickname, group, role }) => ({ id, nickname, group, role })); }
+  _view(u, db = this._db()) { const e = db.learnerEdits[u.id] || {}; return { id: u.id, nickname: e.nickname ?? u.nickname, group: u.group, role: u.role, grade: e.grade ?? u.grade ?? '' }; }
+  async me() { return this._view(this._user()); }
+  async learners() { this._parent(); const db = this._db(); return Object.values(DEMO_USERS).map(u => this._view(u, db)); }
+  async updateLearner(id, { nickname, grade } = {}) {
+    this._parent();
+    if (!Object.values(DEMO_USERS).some(u => u.id === id)) deny('없는 학습자예요');
+    const db = this._db(); const e = { ...(db.learnerEdits[id] || {}) };
+    if (nickname !== undefined) { if (!String(nickname).trim()) throw new Error('이름을 비울 수 없어요'); e.nickname = String(nickname).trim(); }
+    if (grade !== undefined) e.grade = grade || '';
+    db.learnerEdits[id] = e; this._save(db);
+  }
 
   async items({ group, subject, set, chapterNo } = {}) {
     const u = this._user();

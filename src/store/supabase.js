@@ -59,10 +59,19 @@ export class SupabaseStore {
     const { data: { user } } = await this.sb.auth.getUser();
     if (!user) throw new Error('로그인이 필요해요');
     const r = must(await this.sb.from('learners').select('*').eq('id', user.id).single());
-    return (this._me = { id: r.id, nickname: r.nickname, group: r.grp, role: r.role });
+    return (this._me = { id: r.id, nickname: r.nickname, group: r.grp, role: r.role, grade: r.grade ?? '' });
   }
   async learners() {
-    return must(await this.sb.from('learners').select('*').order('role')).map(r => ({ id: r.id, nickname: r.nickname, group: r.grp, role: r.role }));
+    return must(await this.sb.from('learners').select('*').order('role')).map(r => ({ id: r.id, nickname: r.nickname, group: r.grp, role: r.role, grade: r.grade ?? '' }));
+  }
+  async updateLearner(id, { nickname, grade } = {}) {
+    const row = {};
+    if (nickname !== undefined) { if (!String(nickname).trim()) throw new Error('이름을 비울 수 없어요'); row.nickname = String(nickname).trim(); }
+    if (grade !== undefined) row.grade = grade || null;
+    const { error } = await this.sb.from('learners').update(row).eq('id', id);
+    if (error && /grade/.test(error.message || '')) throw new Error('학년 칸이 아직 없어요. Supabase SQL Editor에서 supabase/003_learner_grade.sql을 한 번 실행해 주세요.');
+    if (error) throw new Error(error.message);
+    if (this._me?.id === id) this._me = { ...this._me, ...row, grade: row.grade ?? this._me.grade };
   }
 
   async items({ group, subject, set, chapterNo } = {}) {

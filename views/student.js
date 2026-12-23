@@ -44,7 +44,7 @@ export async function home() {
         <span class="meter" aria-label="푼 문항 ${x.tried}/${x.total}"><i style="width:${x.total ? Math.round(100 * x.tried / x.total) : 0}%"></i></span></span>
         <span class="meta">${x.tried}/${x.total}${x.weak ? ` · <span class="tag weak">약점 ${x.weak}</span>` : ''}</span></a></li>`; }).join('')}</ul>
       <div class="row" style="margin-top:16px"><a class="btn ghost" href="#/setup?mode=recommend">맞춤 추천 10문항</a></div>`
-      : `<p class="empty">아직 ${esc(GROUP_NAME[me.group])} 문제가 없어요. 보호자가 문제를 올리면 여기에 나타나요.</p>`}`);
+      : `<p class="empty">아직 풀 문제가 없어요. 보호자가 문제를 올리면 여기에 나타나요.</p>`}`);
   root.querySelector('#review')?.addEventListener('click', () => {
     const list = due.map(id => mine.find(i => i.id === id)).filter(Boolean).slice(0, 20);
     startSession(list, { session: { mode: 'review', reveal: { answer: 'immediate', solution: 'immediate' }, shuffle: true }, ctx: { title: '오답 다시 풀기' } });

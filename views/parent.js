@@ -1,6 +1,6 @@
 import { SET_SIZES, DEFAULT_SIZE } from '../src/sizes.js';
-import { LEVELS, TERMS, formatGradeTerm, parseGradeTerm } from '../src/gradeterm.js';
-import { app, render, go, esc, pct, nowISO, toast, items, conceptName, GROUP_NAME, REVEAL_NAME, ask } from '../app.js';
+import { LEVELS, TERMS, formatGradeTerm, parseGradeTerm, formatGrade, parseGrade, nextGrade } from '../src/gradeterm.js';
+import { app, render, go, esc, pct, nowISO, toast, items, conceptName, GROUP_NAME, groupLabel, REVEAL_NAME, ask } from '../app.js';
 import { weeklyReport } from '../src/analysis/report.js';
 import { conceptMastery } from '../src/analysis/mastery.js';
 import { behaviorSignals, buildSet } from '../src/analysis/recommend.js';
@@ -27,7 +27,7 @@ export async function dashboard() {
     <h1>보호자</h1>
     <div class="row"><a class="btn" href="#/assign">과제 내기</a><a class="btn ghost" href="#/upload">문제 올리기</a></div>
     <h2>이번 주</h2>
-    <ul class="list">${cards.map(({ l, r }) => `<li><a href="#/learner?id=${encodeURIComponent(l.id)}"><span style="flex:1"><b>${esc(l.nickname)}</b> <span class="small muted">${GROUP_NAME[l.group]}</span><br>
+    <ul class="list">${cards.map(({ l, r }) => `<li><a href="#/learner?id=${encodeURIComponent(l.id)}"><span style="flex:1"><b>${esc(l.nickname)}</b> <span class="small muted">${esc(l.grade || GROUP_NAME[l.group])}</span><br>
       <span class="small">${r.days}일 공부 · ${r.count}문항 · 과제 ${r.assignmentRate == null ? '없음' : pct(r.assignmentRate)}</span>
       ${r.weak.length ? `<br><span class="small"><span class="tag weak">약점</span> ${r.weak.map(w => esc(conceptName(w.concept, all))).join(', ')}</span>` : ''}</span>
       <span class="meta">자세히</span></a></li>`).join('')}</ul>
@@ -101,7 +101,7 @@ export async function assign(params) {
     <p class="small muted"><a href="#/parent">보호자</a></p>
     <h1>과제 내기</h1>
     <form id="f">
-      <label class="field">누구에게<select name="learner">${learners.map(x => opt(x.id, `${x.nickname} (${GROUP_NAME[x.group]})`, x.id === lid)).join('')}</select></label>
+      <label class="field">누구에게<select name="learner">${learners.map(x => opt(x.id, `${x.nickname}${x.grade ? ` (${x.grade})` : ''}`, x.id === lid)).join('')}</select></label>
       ${mine.length ? `
       <label class="field">과목<select name="subject">${[...new Set(mine.map(i => i.subject))].map(s => opt(s, s, s === subject)).join('')}</select></label>
       <label class="field">문제집<select name="set">${opt('', '전체', true)}${sets.map(s => opt(s, s)).join('')}</select></label>
@@ -111,7 +111,7 @@ export async function assign(params) {
       <label class="field">정답은 언제 보여줄까요<select name="answer">${revealOpts('after_submit')}</select></label>
       <label class="field">풀이는 언제 열까요<select name="solution">${revealOpts('after_submit')}</select></label>
       <label class="field">제목<input name="title" value="${esc(subject)} ${chapterNo ? chapterNo + '장 ' : ''}과제"></label>
-      <button class="btn wide" type="submit">과제 보내기</button>` : `<p class="empty">${esc(l.nickname)}의 학습자군(${GROUP_NAME[l.group]})에는 아직 문제가 없어요. 먼저 문제를 올려 주세요.</p>`}
+      <button class="btn wide" type="submit">과제 보내기</button>` : `<p class="empty">${esc(l.nickname)}의 학습자군에는 아직 문제가 없어요. 먼저 문제를 올려 주세요.</p>`}
     </form>`);
   const f = root.querySelector('#f');
   f.elements.learner.onchange = () => go(`#/assign?learner=${encodeURIComponent(f.elements.learner.value)}`);
@@ -135,7 +135,8 @@ export async function assign(params) {
 }
 
 export async function upload() {
-  const groups = Object.entries(GROUP_NAME);
+  const learners = await app.store.learners().catch(() => []);
+  const groups = Object.keys(GROUP_NAME).map(k => [k, groupLabel(k, learners)]);
   const root = render(`
     <p class="small muted"><a href="#/parent">보호자</a></p>
     <h1>문제 올리기</h1>
@@ -233,6 +234,11 @@ export async function settings(params = {}) {
   const root = render(`
     <p class="small muted"><a href="#/parent">보호자</a></p>
     <h1>설정</h1>
+    <h2 id="learners">학습자 (이름·학년)</h2>
+    <p class="small muted">새 학년이 되면 학년을 바꾸거나 '한 학년 올리기'를 눌러 주세요. 바꾸면 바로 저장돼요. 이미 올린 문제와 기록은 그대로예요.</p>
+    <table class="simple"><tr><th>이름</th><th>학년</th><th></th></tr>${learners.map((l, k) => { const v = parseGrade(l.grade) || {}; const lv = LEVELS.find(x => x.key === v.level); const sel = 'min-height:40px;border:1.5px solid var(--line);border-radius:6px;margin:2px 4px 2px 0'; return `<tr data-ln="${k}"><td><input data-f="nick" value="${esc(l.nickname)}" aria-label="이름" style="${sel};width:7em;padding:0 6px"></td><td>
+      <select data-f="level" aria-label="${esc(l.nickname)} 학교급" style="${sel}"><option value="">학교급</option>${LEVELS.map(x => `<option value="${x.key}" ${v.level === x.key ? 'selected' : ''}>${x.label}</option>`).join('')}</select><select data-f="grade" aria-label="${esc(l.nickname)} 학년" style="${sel}"><option value="">학년</option>${Array.from({ length: lv ? lv.grades : 0 }, (_, g) => g + 1).map(g => `<option value="${g}" ${v.grade === g ? 'selected' : ''}>${g}학년</option>`).join('')}</select></td>
+      <td>${l.grade && nextGrade(l.grade) !== l.grade ? `<button class="btn ghost" data-f="up" type="button">한 학년 올리기</button>` : ''}</td></tr>`; }).join('')}</table>
     <h2 id="progress">진도 (현재 단원)</h2>
     <p class="small muted">정한 단원까지의 용어에만 ⚠가 붙어요. '정하지 않음'이면 그 과목의 모든 용어에 붙어요.</p>
     ${progressRows.length ? `<table class="simple"><tr><th>학습자</th><th>과목</th><th>현재 단원</th></tr>${progressRows.map(r => `<tr><td>${esc(r.l.nickname)}</td><td>${esc(r.sub)}</td><td><select data-progress="${esc(r.l.id)}|${esc(r.sub)}" style="min-height:40px;border:1.5px solid var(--line);border-radius:6px"><option value="">정하지 않음</option>${Array.from({ length: r.maxUnit }, (_, k) => k + 1).map(u => `<option value="${u}" ${r.cur === u ? 'selected' : ''}>${u}장(강)</option>`).join('')}</select></td></tr>`).join('')}</table>` : '<p class="empty">과목이 없어요.</p>'}
@@ -245,6 +251,26 @@ export async function settings(params = {}) {
     <h2 id="requests">문제 요청 목록</h2>
     ${open.length ? `<p class="muted small">약점 개념에 풀 문제가 모자랄 때 자동으로 쌓여요. 아래 내용을 복사해 쪼에게 주면 같은 양식으로 문제를 만들어 드려요.</p><pre class="copy" id="req">${esc(reqText)}</pre><button class="btn ghost" id="copy" type="button">목록 복사</button>` : '<p class="empty">요청이 없어요.</p>'}
     ${app.store.kind === 'local' ? `<h2>체험판</h2><button class="btn ghost" id="reset" type="button">체험 기록 모두 지우기</button>` : ''}`);
+  root.querySelectorAll('[data-ln]').forEach(row => {
+    const l = learners[+row.dataset.ln];
+    const f = n => row.querySelector(`[data-f=${n}]`);
+    const saveLearner = async (patch, msg) => {
+      try { await app.store.updateLearner(l.id, patch); Object.assign(l, patch); if (app.me?.id === l.id) app.me = { ...app.me, ...patch }; toast(msg); }
+      catch (e) { toast(e.message || '저장하지 못했어요.'); }
+    };
+    f('nick').onchange = () => { const v = f('nick').value.trim(); if (!v) { f('nick').value = l.nickname; return; } if (v !== l.nickname) saveLearner({ nickname: v }, `이름을 바꿨어요: ${v}`); };
+    f('level').onchange = () => {
+      const lv = LEVELS.find(x => x.key === f('level').value);
+      f('grade').innerHTML = '<option value="">학년</option>' + Array.from({ length: lv ? lv.grades : 0 }, (_, g) => g + 1).map(g => `<option value="${g}">${g}학년</option>`).join('');
+      f('grade').focus();
+    };
+    f('grade').onchange = () => { const g = formatGrade({ level: f('level').value, grade: +f('grade').value }); if (g && g !== l.grade) saveLearner({ grade: g }, `${l.nickname} 학년을 저장했어요: ${g}`); };
+    f('up')?.addEventListener('click', async () => {
+      const g = nextGrade(l.grade);
+      if (!(await ask(`${l.nickname}의 학년을 한 학년 올릴까요? (${l.grade} → ${g})`, { ok: '올리기' }))) return;
+      await saveLearner({ grade: g }, `${l.nickname} 학년을 올렸어요: ${g}`); settings({ go: 'learners' });
+    });
+  });
   root.querySelectorAll('[data-progress]').forEach(sel => sel.onchange = async () => {
     const [lid, sub] = sel.dataset.progress.split('|');
     await app.store.setProgress(lid, sub, sel.value ? +sel.value : null);

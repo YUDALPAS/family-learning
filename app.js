@@ -20,7 +20,14 @@ export function toast(msg) {
 export function render(html) { const app = $('#app'); app.innerHTML = html; app.focus({ preventScroll: true }); window.scrollTo(0, 0); return app; }
 export const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 export const pct = (x) => x == null ? '–' : Math.round(x * 100) + '%';
-export const GROUP_NAME = { knou: '방송대', h1: '고1', e6: '초6' };
+// 학습자군 내부 코드(knou·h1·e6)는 그대로 두고, 화면 이름은 학년이 바뀌어도 그대로인 이름으로 쓴다. 학년은 학습자마다 설정에서 정한다.
+export const GROUP_NAME = { knou: '방송대', h1: '썬주', e6: '유썬' };
+// 학습자군 이름: 그 학습자군 아이의 이름·학년이 있으면 그것으로 ("썬주 · 고2").
+export function groupLabel(group, learners = []) {
+  const ls = learners.filter(l => l.group === group && (l.role === 'student' || group === 'knou'));
+  const names = ls.map(l => l.nickname + (l.grade ? ` · ${l.grade}` : group === 'knou' ? ` · ${GROUP_NAME.knou}` : '')).join(', ');
+  return names || GROUP_NAME[group] || group;
+}
 export const REVEAL_NAME = { immediate: '바로', after_retry: '다시 풀어본 뒤', after_submit: '다 풀고 제출한 뒤', after_due: '마감일이 지난 뒤', after_parent: '보호자가 열어준 뒤' };
 
 // ---------- 앱 상태 ----------
@@ -93,7 +100,7 @@ function chrome() {
   const me = app.me;
   $('#bar').hidden = $('#tabs').hidden = !me;
   if (!me) return;
-  $('#who').textContent = `${me.nickname} · ${GROUP_NAME[me.group]}`;
+  $('#who').textContent = `${me.nickname} · ${me.grade || GROUP_NAME[me.group]}`;
   const { name } = parseHash();
   const tabs = [['home', '공부'], ['notes', '오답노트'], ['dict', '사전']];
   if (me.role === 'parent') tabs.push(['parent', '보호자']);
